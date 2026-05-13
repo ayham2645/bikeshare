@@ -1,0 +1,29 @@
+# ---- Data files (large CSVs – do not track) ----
+*.csv
+
+# ---- Python cache ----
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# ---- Virtual environments ----
+venv/
+env/
+.env/
+.venv/
+
+# ---- Jupyter Notebook ----
+.ipynb_checkpoints/
+*.ipynb
+
+# ---- OS files ----
+.DS_Store
+Thumbs.db
+
+# ---- IDE / editor ----
+.vscode/
+.idea/
+*.suo
+*.swp
