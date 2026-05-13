@@ -1,6 +1,5 @@
 import time
 import pandas as pd
-import numpy as np
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -17,25 +16,25 @@ DAYS   = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 's
 
 
 # ---------------------------------------------------------------------------
-# Helper: prompt until valid
+# Helper
 # ---------------------------------------------------------------------------
 
 def prompt_until_valid(prompt_text, valid_options):
     """
-    Repeatedly prompts the user until they enter one of the valid options.
+    Repeatedly prompt the user until a valid option is entered.
 
     Args:
-        prompt_text   (str)  : The message shown to the user.
-        valid_options (list) : Accepted answers (all lowercase).
+        prompt_text   (str)  : Message displayed to the user.
+        valid_options (list) : List of accepted lowercase strings.
 
     Returns:
         (str) The validated, lower-cased user input.
     """
     while True:
-        answer = input(prompt_text).strip().lower()
-        if answer in valid_options:
-            return answer
-        print(f'  Invalid input. Please choose from: {", ".join(valid_options)}\n')
+        user_input = input(prompt_text).strip().lower()
+        if user_input in valid_options:
+            return user_input
+        print('  Invalid input. Please choose from: {}\n'.format(', '.join(valid_options)))
 
 
 # ---------------------------------------------------------------------------
@@ -44,18 +43,18 @@ def prompt_until_valid(prompt_text, valid_options):
 
 def get_filters():
     """
-    Asks the user to specify a city and an optional time filter.
+    Ask the user to specify a city, month, and day to analyze.
 
-    The filter flow follows the project requirements:
-      1. Choose city        (Chicago / New York City / Washington)
-      2. Choose filter type (month / day / none)
-      3a. If month -> choose which month (January-June)
-      3b. If day   -> choose which day   (Monday-Sunday)
+    The user first picks a city, then chooses a filter type:
+      - 'both'  : filter by month AND day
+      - 'month' : filter by month only
+      - 'day'   : filter by day only
+      - 'none'  : no time filter applied
 
     Returns:
         city  (str) : lower-cased city name
-        month (str) : lower-cased month name, or 'all' if no month filter
-        day   (str) : lower-cased day name,   or 'all' if no day filter
+        month (str) : lower-cased month name, or 'all' for no month filter
+        day   (str) : lower-cased day name,   or 'all' for no day filter
     """
     print('\n' + '=' * 50)
     print("  Welcome! Let's explore US Bikeshare Data.")
@@ -68,26 +67,26 @@ def get_filters():
         list(CITY_DATA.keys())
     )
 
-    # 2. Filter type
+    # 2. Filter type — user can now filter by both month AND day
     filter_type = prompt_until_valid(
         '\nHow would you like to filter the data?\n'
-        '  Options: month  /  day  /  none\n> ',
-        ['month', 'day', 'none']
+        '  Options: month  /  day  /  both  /  none\n> ',
+        ['month', 'day', 'both', 'none']
     )
 
     month = 'all'
     day   = 'all'
 
-    # 3a. Month filter
-    if filter_type == 'month':
+    # 3. Ask for month if filter is 'month' or 'both'
+    if filter_type in ['month', 'both']:
         month = prompt_until_valid(
             '\nWhich month?\n'
             '  Options: january / february / march / april / may / june\n> ',
             MONTHS
         )
 
-    # 3b. Day filter
-    elif filter_type == 'day':
+    # 4. Ask for day if filter is 'day' or 'both'
+    if filter_type in ['day', 'both']:
         day = prompt_until_valid(
             '\nWhich day of the week?\n'
             '  Options: monday / tuesday / wednesday / thursday / friday / saturday / sunday\n> ',
@@ -95,9 +94,9 @@ def get_filters():
         )
 
     print('\n' + '-' * 50)
-    print(f'  City   : {city.title()}')
-    print(f'  Month  : {month.title()}')
-    print(f'  Day    : {day.title()}')
+    print('  City   : {}'.format(city.title()))
+    print('  Month  : {}'.format(month.title()))
+    print('  Day    : {}'.format(day.title()))
     print('-' * 50 + '\n')
 
     return city, month, day
@@ -109,28 +108,31 @@ def get_filters():
 
 def load_data(city, month, day):
     """
-    Loads data for the specified city and filters by month and/or day.
+    Load data for the specified city and filter by month and/or day.
 
     Args:
         city  (str) : name of the city to analyse
-        month (str) : month name to filter by, or 'all'
-        day   (str) : day name to filter by,   or 'all'
+        month (str) : month name to filter by, or 'all' for no filter
+        day   (str) : day name to filter by,   or 'all' for no filter
 
     Returns:
         df (DataFrame) : filtered bikeshare data
     """
     df = pd.read_csv(CITY_DATA[city])
 
-    df['Start Time']  = pd.to_datetime(df['Start Time'])
-    df['month']       = df['Start Time'].dt.month
-    df['day_of_week'] = df['Start Time'].dt.day_name().str.lower()
-    df['hour']        = df['Start Time'].dt.hour
+    # Convert Start Time to datetime and extract useful columns
+    df['Start Time']       = pd.to_datetime(df['Start Time'])
+    df['month_number']     = df['Start Time'].dt.month
+    df['day_of_week_name'] = df['Start Time'].dt.day_name().str.lower()
+    df['start_hour']       = df['Start Time'].dt.hour
 
+    # Apply month filter
     if month != 'all':
-        df = df[df['month'] == MONTHS.index(month) + 1]
+        df = df[df['month_number'] == MONTHS.index(month) + 1]
 
+    # Apply day filter
     if day != 'all':
-        df = df[df['day_of_week'] == day]
+        df = df[df['day_of_week_name'] == day]
 
     return df
 
@@ -141,104 +143,107 @@ def load_data(city, month, day):
 
 def time_stats(df):
     """
-    Displays statistics on the most frequent times of travel.
+    Display statistics on the most frequent times of travel.
 
     Args:
         df (DataFrame) : filtered bikeshare data
     """
     print('\n[1] Most Frequent Times of Travel')
     print('-' * 40)
-    start = time.time()
+    start_time = time.time()
 
-    common_month = MONTHS[df['month'].mode()[0] - 1].title()
-    common_day   = df['day_of_week'].mode()[0].title()
-    common_hour  = df['hour'].mode()[0]
+    most_common_month = MONTHS[df['month_number'].mode()[0] - 1].title()
+    most_common_day   = df['day_of_week_name'].mode()[0].title()
+    most_common_hour  = df['start_hour'].mode()[0]
 
-    print(f'  Most common month      : {common_month}')
-    print(f'  Most common day        : {common_day}')
-    print(f'  Most common start hour : {common_hour}:00')
-    print(f'\n  Computed in {time.time() - start:.4f}s\n')
+    print('  Most common month      : {}'.format(most_common_month))
+    print('  Most common day        : {}'.format(most_common_day))
+    print('  Most common start hour : {}:00'.format(most_common_hour))
+    print('\n  Computed in {:.4f}s\n'.format(time.time() - start_time))
 
 
 def station_stats(df):
     """
-    Displays statistics on the most popular stations and trip combination.
+    Display statistics on the most popular stations and trip combination.
 
     Args:
         df (DataFrame) : filtered bikeshare data
     """
     print('[2] Most Popular Stations & Trip')
     print('-' * 40)
-    start = time.time()
+    start_time = time.time()
 
-    common_start = df['Start Station'].mode()[0]
-    common_end   = df['End Station'].mode()[0]
-    common_trip  = (df['Start Station'] + ' -> ' + df['End Station']).mode()[0]
+    most_common_start_station = df['Start Station'].mode()[0]
+    most_common_end_station   = df['End Station'].mode()[0]
+    most_common_trip          = (df['Start Station'] + ' -> ' + df['End Station']).mode()[0]
 
-    print(f'  Most common start station : {common_start}')
-    print(f'  Most common end station   : {common_end}')
-    print(f'  Most common trip          : {common_trip}')
-    print(f'\n  Computed in {time.time() - start:.4f}s\n')
+    print('  Most common start station : {}'.format(most_common_start_station))
+    print('  Most common end station   : {}'.format(most_common_end_station))
+    print('  Most common trip          : {}'.format(most_common_trip))
+    print('\n  Computed in {:.4f}s\n'.format(time.time() - start_time))
 
 
 def trip_duration_stats(df):
     """
-    Displays statistics on total and average trip duration.
+    Display statistics on total and average trip duration.
 
     Args:
         df (DataFrame) : filtered bikeshare data
     """
     print('[3] Trip Duration')
     print('-' * 40)
-    start = time.time()
+    start_time = time.time()
 
-    total_sec     = int(df['Trip Duration'].sum())
-    avg_sec       = df['Trip Duration'].mean()
+    total_seconds        = int(df['Trip Duration'].sum())
+    average_seconds      = int(df['Trip Duration'].mean())
 
-    t_h, rem      = divmod(total_sec, 3600)
-    t_m, t_s      = divmod(rem, 60)
-    a_m, a_s      = divmod(int(avg_sec), 60)
+    total_hours,   remainder_seconds = divmod(total_seconds, 3600)
+    total_minutes, total_secs        = divmod(remainder_seconds, 60)
+    average_minutes, average_secs    = divmod(average_seconds, 60)
 
-    print(f'  Total travel time   : {t_h}h {t_m}m {t_s}s')
-    print(f'  Average travel time : {a_m}m {a_s}s')
-    print(f'\n  Computed in {time.time() - start:.4f}s\n')
+    print('  Total travel time   : {}h {}m {}s'.format(total_hours, total_minutes, total_secs))
+    print('  Average travel time : {}m {}s'.format(average_minutes, average_secs))
+    print('\n  Computed in {:.4f}s\n'.format(time.time() - start_time))
 
 
 def user_stats(df):
     """
-    Displays statistics on bikeshare users: type, gender, and birth year.
-    Gender and birth year columns are only available for Chicago and NYC.
+    Display statistics on bikeshare users including type, gender, and birth year.
+    Gender and birth year are only available for Chicago and New York City.
 
     Args:
         df (DataFrame) : filtered bikeshare data
     """
     print('[4] User Info')
     print('-' * 40)
-    start = time.time()
+    start_time = time.time()
 
-    # User types
+    # User type counts
     print('  User type counts:')
-    for utype, count in df['User Type'].value_counts().items():
-        print(f'    {utype:<20}: {count}')
+    for user_type, user_count in df['User Type'].value_counts().items():
+        print('    {:<20}: {}'.format(user_type, user_count))
 
-    # Gender (NYC & Chicago only)
+    # Gender counts — only available for NYC and Chicago
     if 'Gender' in df.columns:
         print('\n  Gender counts:')
-        for gender, count in df['Gender'].value_counts().items():
-            print(f'    {gender:<20}: {count}')
+        for gender_type, gender_count in df['Gender'].value_counts().items():
+            print('    {:<20}: {}'.format(gender_type, gender_count))
     else:
         print('\n  Gender data: not available for this city.')
 
-    # Birth year (NYC & Chicago only)
+    # Birth year stats — only available for NYC and Chicago
     if 'Birth Year' in df.columns:
+        earliest_birth_year    = int(df['Birth Year'].min())
+        most_recent_birth_year = int(df['Birth Year'].max())
+        most_common_birth_year = int(df['Birth Year'].mode()[0])
         print('\n  Birth year:')
-        print(f'    Earliest    : {int(df["Birth Year"].min())}')
-        print(f'    Most recent : {int(df["Birth Year"].max())}')
-        print(f'    Most common : {int(df["Birth Year"].mode()[0])}')
+        print('    Earliest    : {}'.format(earliest_birth_year))
+        print('    Most recent : {}'.format(most_recent_birth_year))
+        print('    Most common : {}'.format(most_common_birth_year))
     else:
         print('  Birth year: not available for this city.')
 
-    print(f'\n  Computed in {time.time() - start:.4f}s\n')
+    print('\n  Computed in {:.4f}s\n'.format(time.time() - start_time))
 
 
 # ---------------------------------------------------------------------------
@@ -247,29 +252,29 @@ def user_stats(df):
 
 def display_raw_data(df):
     """
-    Offers the user the option to view 5 rows of raw data at a time.
-    Continues prompting until the user says 'no' or data is exhausted.
+    Display 5 rows of raw data at a time upon user request.
+    Continues until the user says 'no' or all rows have been shown.
 
     Args:
         df (DataFrame) : filtered bikeshare data
     """
-    idx        = 0
+    row_index  = 0
     total_rows = len(df)
 
-    # Drop helper columns so raw output matches the original CSV columns
-    display_df = df.drop(columns=['month', 'day_of_week', 'hour'], errors='ignore')
+    # Remove helper columns so output matches original CSV structure
+    display_df = df.drop(columns=['month_number', 'day_of_week_name', 'start_hour'], errors='ignore')
 
-    while idx < total_rows:
-        show = prompt_until_valid(
+    while row_index < total_rows:
+        show_raw = prompt_until_valid(
             '\nWould you like to see 5 rows of raw data? (yes / no)\n> ',
             ['yes', 'no']
         )
-        if show == 'no':
+        if show_raw == 'no':
             break
-        print(display_df.iloc[idx: idx + 5].to_string())
-        idx += 5
+        print(display_df.iloc[row_index: row_index + 5].to_string())
+        row_index += 5
 
-    if idx >= total_rows:
+    if row_index >= total_rows:
         print('\n  No more raw data to display.')
 
 
@@ -279,8 +284,8 @@ def display_raw_data(df):
 
 def main():
     """
-    Entry point. Runs the interactive bikeshare analysis loop.
-    After displaying all statistics the user may restart or exit.
+    Run the interactive bikeshare data analysis program.
+    Loops until the user chooses to exit.
     """
     while True:
         city, month, day = get_filters()
@@ -295,11 +300,11 @@ def main():
             user_stats(df)
             display_raw_data(df)
 
-        again = prompt_until_valid(
+        restart = prompt_until_valid(
             '\nWould you like to start over? (yes / no)\n> ',
             ['yes', 'no']
         )
-        if again == 'no':
+        if restart == 'no':
             print('\nThanks for exploring US Bikeshare data. Goodbye!\n')
             break
 
